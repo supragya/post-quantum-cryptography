@@ -4,7 +4,7 @@ Rust implementations of **ML-KEM (FIPS 203)** and **ML-DSA (FIPS 204)**,
 built on a shared lattice core.
 
 This repository is currently at the workspace-bootstrap stage. The
-implementation plan lives in [PLAN.md](PLAN.md), and background notes are in
+implementation plan lives in [docs/PLAN.md](docs/PLAN.md), and background notes are in
 [docs/basics.md](docs/basics.md).
 
 ## Workspace layout
