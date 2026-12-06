@@ -27,7 +27,7 @@ opt-in features; the test harness is a normal `std` crate.
 
 - [x] Cargo workspace and crate skeleton
 - [x] Shared prime-field layer (`F_q` for both moduli)
-- [ ] Shared polynomial layer and NTT engine
+- [x] Shared polynomial layer and NTT engine (both moduli)
 - [ ] ML-KEM
 - [ ] ML-DSA
 

@@ -11,6 +11,9 @@ repository.workspace = true
 [dependencies]
 lattice-core.workspace = true
 
+[dev-dependencies]
+pqc-testutil = { path = "../pqc-testutil" }
+
 [features]
 default = ["std"]
 std = ["lattice-core/std"]
