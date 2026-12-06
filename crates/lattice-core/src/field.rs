@@ -10,8 +10,8 @@
 //! values that may be secret. They will be replaced by a constant-time backend
 //! before ML-KEM decapsulation is wired up.
 
-/// A prime field used by ML-KEM or ML-DSA.
-pub trait Modulus: Copy + 'static {
+/// The prime modulus of a field used by ML-KEM or ML-DSA.
+pub trait PrimeMod: Copy + 'static {
     /// The prime modulus.
     const MODULUS: i32;
 }
@@ -20,7 +20,7 @@ pub trait Modulus: Copy + 'static {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MlKemModulus;
 
-impl Modulus for MlKemModulus {
+impl PrimeMod for MlKemModulus {
     const MODULUS: i32 = 3329;
 }
 
@@ -28,13 +28,13 @@ impl Modulus for MlKemModulus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MlDsaModulus;
 
-impl Modulus for MlDsaModulus {
+impl PrimeMod for MlDsaModulus {
     const MODULUS: i32 = 8_380_417;
 }
 
 /// Reduce an `i64` into `[0, modulus)`.
 #[inline]
-pub fn canonical_i64<M: Modulus>(value: i64) -> i32 {
+pub fn canonical_i64<M: PrimeMod>(value: i64) -> i32 {
     let modulus = i64::from(M::MODULUS);
     let remainder = value % modulus;
 
@@ -47,13 +47,13 @@ pub fn canonical_i64<M: Modulus>(value: i64) -> i32 {
 
 /// Reduce an `i32` into `[0, modulus)`.
 #[inline]
-pub fn canonical<M: Modulus>(value: i32) -> i32 {
+pub fn canonical<M: PrimeMod>(value: i32) -> i32 {
     canonical_i64::<M>(i64::from(value))
 }
 
 /// `lhs + rhs mod modulus`. Both inputs must already be canonical.
 #[inline]
-pub fn add<M: Modulus>(lhs: i32, rhs: i32) -> i32 {
+pub fn add<M: PrimeMod>(lhs: i32, rhs: i32) -> i32 {
     let sum = lhs + rhs;
 
     if sum >= M::MODULUS {
@@ -65,7 +65,7 @@ pub fn add<M: Modulus>(lhs: i32, rhs: i32) -> i32 {
 
 /// `lhs - rhs mod modulus`. Both inputs must already be canonical.
 #[inline]
-pub fn sub<M: Modulus>(lhs: i32, rhs: i32) -> i32 {
+pub fn sub<M: PrimeMod>(lhs: i32, rhs: i32) -> i32 {
     let difference = lhs - rhs;
 
     if difference < 0 {
@@ -77,19 +77,19 @@ pub fn sub<M: Modulus>(lhs: i32, rhs: i32) -> i32 {
 
 /// `-value mod modulus`. The input must already be canonical.
 #[inline]
-pub fn neg<M: Modulus>(value: i32) -> i32 {
+pub fn neg<M: PrimeMod>(value: i32) -> i32 {
     if value == 0 { 0 } else { M::MODULUS - value }
 }
 
 /// `lhs * rhs mod modulus`. Both inputs must already be canonical.
 #[inline]
-pub fn mul<M: Modulus>(lhs: i32, rhs: i32) -> i32 {
+pub fn mul<M: PrimeMod>(lhs: i32, rhs: i32) -> i32 {
     let product = i64::from(lhs) * i64::from(rhs);
     canonical_i64::<M>(product)
 }
 
 /// `base^exponent mod modulus`.
-pub fn pow<M: Modulus>(base: i32, exponent: u64) -> i32 {
+pub fn pow<M: PrimeMod>(base: i32, exponent: u64) -> i32 {
     let mut result = 1;
     let mut factor = base;
     let mut remaining_exponent = exponent;
@@ -112,7 +112,7 @@ pub fn pow<M: Modulus>(base: i32, exponent: u64) -> i32 {
 /// `value^(modulus - 2)` is the inverse. Returns `0` for `0`; callers that
 /// require a nonzero inverse must reject zero themselves.
 #[inline]
-pub fn inv<M: Modulus>(value: i32) -> i32 {
+pub fn inv<M: PrimeMod>(value: i32) -> i32 {
     pow::<M>(value, (M::MODULUS - 2) as u64)
 }
 
@@ -121,7 +121,7 @@ pub fn inv<M: Modulus>(value: i32) -> i32 {
 /// This is the `mod±` operation used by ML-DSA's norm checks. The result is
 /// congruent to the input modulo `modulus`.
 #[inline]
-pub fn mod_pm<M: Modulus>(value: i32) -> i32 {
+pub fn mod_pm<M: PrimeMod>(value: i32) -> i32 {
     let canonical_value = canonical::<M>(value);
     let half_modulus = (M::MODULUS - 1) / 2;
 
@@ -134,7 +134,7 @@ pub fn mod_pm<M: Modulus>(value: i32) -> i32 {
 
 /// Whether `value` is already in `[0, modulus)`.
 #[inline]
-pub fn is_canonical<M: Modulus>(value: i32) -> bool {
+pub fn is_canonical<M: PrimeMod>(value: i32) -> bool {
     (0..M::MODULUS).contains(&value)
 }
 
@@ -162,12 +162,12 @@ mod tests {
             value
         }
 
-        fn next_coefficient<M: Modulus>(&mut self) -> i32 {
+        fn next_coefficient<M: PrimeMod>(&mut self) -> i32 {
             (self.next_u64() % M::MODULUS as u64) as i32
         }
     }
 
-    fn check_field_laws<M: Modulus>() {
+    fn check_field_laws<M: PrimeMod>() {
         let modulus = M::MODULUS;
         let half_modulus = (modulus - 1) / 2;
         let edge_values = [

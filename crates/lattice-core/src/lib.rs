@@ -9,4 +9,4 @@
 
 pub mod field;
 
-pub use field::{MlDsaModulus, MlKemModulus, Modulus};
+pub use field::{MlDsaModulus, MlKemModulus, PrimeMod};
