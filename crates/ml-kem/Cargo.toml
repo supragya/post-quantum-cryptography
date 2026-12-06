@@ -1,0 +1,17 @@
+[package]
+name = "ml-kem"
+description = "ML-KEM (FIPS 203) implementation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+lattice-core.workspace = true
+
+[features]
+default = ["std"]
+std = ["lattice-core/std"]
+alloc = ["lattice-core/alloc"]
