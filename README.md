@@ -1,0 +1,32 @@
+# Post-Quantum Cryptography
+
+Rust implementations of **ML-KEM (FIPS 203)** and **ML-DSA (FIPS 204)**,
+built on a shared lattice core.
+
+This repository is currently at the workspace-bootstrap stage. The
+implementation plan lives in [PLAN.md](PLAN.md), and background notes are in
+[docs/basics.md](docs/basics.md).
+
+## Workspace layout
+
+```text
+crates/
+  lattice-core/   shared field, polynomial, NTT, encoding, XOF, CT helpers
+  ml-kem/         ML-KEM (FIPS 203)
+  ml-dsa/         ML-DSA (FIPS 204)
+  pqc-testutil/   shared ACVP/CCTV test-vector harness
+vectors/
+  ml-kem/         vendored ML-KEM vectors
+  ml-dsa/         vendored ML-DSA vectors
+```
+
+The three library crates are `no_std` by default. `std` and `alloc` are
+opt-in features; the test harness is a normal `std` crate.
+
+## Status
+
+- [x] Cargo workspace and crate skeleton
+- [ ] Shared field and polynomial layer
+- [ ] Shared NTT engine
+- [ ] ML-KEM
+- [ ] ML-DSA

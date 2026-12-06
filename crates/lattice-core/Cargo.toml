@@ -1,0 +1,19 @@
+[package]
+name = "lattice-core"
+description = "Shared lattice arithmetic, NTT, encoding, and XOF primitives for ML-KEM and ML-DSA"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+sha3.workspace = true
+subtle.workspace = true
+zeroize.workspace = true
+
+[features]
+default = ["std"]
+std = ["alloc", "subtle/std", "zeroize/std"]
+alloc = []
