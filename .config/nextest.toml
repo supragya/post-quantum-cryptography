@@ -1,0 +1,17 @@
+# cargo-nextest configuration.
+#
+# The `ci` profile is selected by the GitHub Actions workflow with
+# `cargo nextest run --profile ci`. It writes a JUnit report that the workflow
+# uploads as an artifact, so test failures are readable from the Actions UI.
+
+[profile.default]
+# Keep running after a failure so one run reports every broken test.
+fail-fast = false
+
+[profile.ci]
+fail-fast = false
+retries = 0
+
+[profile.ci.junit]
+# Relative paths are written under target/nextest/<profile>/.
+path = "junit.xml"
