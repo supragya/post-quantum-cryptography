@@ -8,5 +8,9 @@
 //! constant-time utilities used by both algorithm crates.
 
 pub mod field;
+pub mod ntt;
+pub mod poly;
 
 pub use field::{MlDsaModulus, MlKemModulus, PrimeMod};
+pub use ntt::{NEVER_USED, NttSpec};
+pub use poly::Poly;

@@ -27,7 +27,7 @@ opt-in features; the test harness is a normal `std` crate.
 
 - [x] Cargo workspace and crate skeleton
 - [x] Shared prime-field layer (`F_q` for both moduli)
-- [ ] Shared polynomial layer and NTT engine
+- [x] Shared polynomial layer and NTT engine (both moduli)
 - [ ] ML-KEM
 - [ ] ML-DSA
 
@@ -44,6 +44,7 @@ Then run the same checks CI runs:
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
+bash scripts/check-vectors.sh
 cargo nextest run --workspace --all-features
 cargo test --workspace --all-features --doc
 cargo check --workspace --no-default-features

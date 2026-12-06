@@ -5,3 +5,7 @@
 //!
 //! The K-PKE construction, FO transform, and ML-KEM parameter sets will live
 //! here, built on `lattice-core`.
+
+pub mod ntt;
+
+pub use ntt::MlKemNtt;
