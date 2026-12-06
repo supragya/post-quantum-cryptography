@@ -6,3 +6,7 @@
 //! This crate will hold the field arithmetic, polynomial containers, NTT
 //! engine, bit packing, SHA-3/SHAKE wrappers, sampling helpers, and
 //! constant-time utilities used by both algorithm crates.
+
+pub mod field;
+
+pub use field::{DsaQ, KemQ, Modulus};
