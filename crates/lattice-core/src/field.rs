@@ -1,113 +1,141 @@
 //! Prime-field arithmetic for the two FIPS 203/204 moduli.
 //!
-//! Coefficients are canonical `i32` values in `[0, q)`. Products go through
-//! `i64` and are reduced eagerly with `% q`. This is the correctness-first
-//! backend: it is not constant-time and it is not optimized. Montgomery or
-//! Barrett reduction can replace `mul` later without changing the
-//! representation or any caller.
+//! Coefficients are canonical `i32` values in `[0, modulus)`. Multiplication
+//! goes through `i64` and is reduced eagerly. This is the correctness-first
+//! backend: it favors readable code over hand-optimized bit tricks, and it is
+//! not yet constant-time. A Montgomery or Barrett backend can replace the
+//! hot paths later without changing the representation or any caller.
+//!
+//! The `if` branches in `canonical_i64`, `add`, `sub`, and `neg` depend on
+//! values that may be secret. They will be replaced by a constant-time backend
+//! before ML-KEM decapsulation is wired up.
 
 /// A prime field used by ML-KEM or ML-DSA.
 pub trait Modulus: Copy + 'static {
     /// The prime modulus.
-    const Q: i32;
+    const MODULUS: i32;
 }
 
-/// `q = 3329`, the ML-KEM (FIPS 203) modulus.
+/// `modulus = 3329`, the ML-KEM (FIPS 203) modulus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct KemQ;
+pub struct MlKemModulus;
 
-impl Modulus for KemQ {
-    const Q: i32 = 3329;
+impl Modulus for MlKemModulus {
+    const MODULUS: i32 = 3329;
 }
 
-/// `q = 8_380_417`, the ML-DSA (FIPS 204) modulus.
+/// `modulus = 8_380_417`, the ML-DSA (FIPS 204) modulus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DsaQ;
+pub struct MlDsaModulus;
 
-impl Modulus for DsaQ {
-    const Q: i32 = 8_380_417;
+impl Modulus for MlDsaModulus {
+    const MODULUS: i32 = 8_380_417;
 }
 
-/// Reduce an `i64` into `[0, q)`.
+/// Reduce an `i64` into `[0, modulus)`.
 #[inline]
-pub fn canonical_i64<M: Modulus>(x: i64) -> i32 {
-    let q = M::Q as i64;
-    let r = x % q;
-    (r + ((r >> 63) & q)) as i32
-}
+pub fn canonical_i64<M: Modulus>(value: i64) -> i32 {
+    let modulus = i64::from(M::MODULUS);
+    let remainder = value % modulus;
 
-/// Reduce an `i32` into `[0, q)`.
-#[inline]
-pub fn canonical<M: Modulus>(x: i32) -> i32 {
-    canonical_i64::<M>(x as i64)
-}
-
-/// `a + b mod q`. Both inputs must already be canonical.
-#[inline]
-pub fn add<M: Modulus>(a: i32, b: i32) -> i32 {
-    let q = M::Q;
-    let r = a + b;
-    let t = r - q;
-    r - (q & !(t >> 31))
-}
-
-/// `a - b mod q`. Both inputs must already be canonical.
-#[inline]
-pub fn sub<M: Modulus>(a: i32, b: i32) -> i32 {
-    let r = a - b;
-    r + (M::Q & (r >> 31))
-}
-
-/// `-a mod q`. The input must already be canonical.
-#[inline]
-pub fn neg<M: Modulus>(a: i32) -> i32 {
-    sub::<M>(0, a)
-}
-
-/// `a * b mod q`. Both inputs must already be canonical.
-#[inline]
-pub fn mul<M: Modulus>(a: i32, b: i32) -> i32 {
-    canonical_i64::<M>(i64::from(a) * i64::from(b))
-}
-
-/// `base^exp mod q`.
-pub fn pow<M: Modulus>(mut base: i32, mut exp: u64) -> i32 {
-    let mut acc = 1;
-    while exp != 0 {
-        if exp & 1 == 1 {
-            acc = mul::<M>(acc, base);
-        }
-        base = mul::<M>(base, base);
-        exp >>= 1;
+    if remainder < 0 {
+        (remainder + modulus) as i32
+    } else {
+        remainder as i32
     }
-    acc
 }
 
-/// Multiplicative inverse modulo `q`.
-///
-/// Returns `0` for `0`; callers that require a nonzero inverse (for example
-/// zeta generation) must reject zero themselves.
+/// Reduce an `i32` into `[0, modulus)`.
 #[inline]
-pub fn inv<M: Modulus>(a: i32) -> i32 {
-    pow::<M>(a, (M::Q - 2) as u64)
+pub fn canonical<M: Modulus>(value: i32) -> i32 {
+    canonical_i64::<M>(i64::from(value))
 }
 
-/// Centered representative in `[-(q - 1) / 2, (q - 1) / 2]`.
+/// `lhs + rhs mod modulus`. Both inputs must already be canonical.
+#[inline]
+pub fn add<M: Modulus>(lhs: i32, rhs: i32) -> i32 {
+    let sum = lhs + rhs;
+
+    if sum >= M::MODULUS {
+        sum - M::MODULUS
+    } else {
+        sum
+    }
+}
+
+/// `lhs - rhs mod modulus`. Both inputs must already be canonical.
+#[inline]
+pub fn sub<M: Modulus>(lhs: i32, rhs: i32) -> i32 {
+    let difference = lhs - rhs;
+
+    if difference < 0 {
+        difference + M::MODULUS
+    } else {
+        difference
+    }
+}
+
+/// `-value mod modulus`. The input must already be canonical.
+#[inline]
+pub fn neg<M: Modulus>(value: i32) -> i32 {
+    if value == 0 { 0 } else { M::MODULUS - value }
+}
+
+/// `lhs * rhs mod modulus`. Both inputs must already be canonical.
+#[inline]
+pub fn mul<M: Modulus>(lhs: i32, rhs: i32) -> i32 {
+    let product = i64::from(lhs) * i64::from(rhs);
+    canonical_i64::<M>(product)
+}
+
+/// `base^exponent mod modulus`.
+pub fn pow<M: Modulus>(base: i32, exponent: u64) -> i32 {
+    let mut result = 1;
+    let mut factor = base;
+    let mut remaining_exponent = exponent;
+
+    while remaining_exponent > 0 {
+        if remaining_exponent % 2 == 1 {
+            result = mul::<M>(result, factor);
+        }
+
+        factor = mul::<M>(factor, factor);
+        remaining_exponent /= 2;
+    }
+
+    result
+}
+
+/// Multiplicative inverse modulo `modulus`.
+///
+/// Uses Fermat's little theorem: for prime `modulus` and nonzero `value`,
+/// `value^(modulus - 2)` is the inverse. Returns `0` for `0`; callers that
+/// require a nonzero inverse must reject zero themselves.
+#[inline]
+pub fn inv<M: Modulus>(value: i32) -> i32 {
+    pow::<M>(value, (M::MODULUS - 2) as u64)
+}
+
+/// Centered representative in `[-(modulus - 1) / 2, (modulus - 1) / 2]`.
 ///
 /// This is the `mod±` operation used by ML-DSA's norm checks. The result is
-/// congruent to the input modulo `q`.
+/// congruent to the input modulo `modulus`.
 #[inline]
-pub fn mod_pm<M: Modulus>(a: i32) -> i32 {
-    let r = canonical::<M>(a);
-    let half = (M::Q - 1) / 2;
-    let t = r - half - 1;
-    r - (M::Q & !(t >> 31))
+pub fn mod_pm<M: Modulus>(value: i32) -> i32 {
+    let canonical_value = canonical::<M>(value);
+    let half_modulus = (M::MODULUS - 1) / 2;
+
+    if canonical_value > half_modulus {
+        canonical_value - M::MODULUS
+    } else {
+        canonical_value
+    }
 }
 
-/// Whether `a` is already in `[0, q)`.
+/// Whether `value` is already in `[0, modulus)`.
 #[inline]
-pub fn is_canonical<M: Modulus>(a: i32) -> bool {
-    (0..M::Q).contains(&a)
+pub fn is_canonical<M: Modulus>(value: i32) -> bool {
+    (0..M::MODULUS).contains(&value)
 }
 
 #[cfg(test)]
@@ -116,104 +144,131 @@ mod tests {
 
     /// Deterministic xorshift so the field tests need no RNG dependency and
     /// no `std`.
-    struct XorShift(u64);
+    struct XorShift {
+        state: u64,
+    }
 
     impl XorShift {
         fn new(seed: u64) -> Self {
-            Self(seed)
+            Self { state: seed }
         }
 
         fn next_u64(&mut self) -> u64 {
-            let mut x = self.0;
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            self.0 = x;
-            x
+            let mut value = self.state;
+            value ^= value << 13;
+            value ^= value >> 7;
+            value ^= value << 17;
+            self.state = value;
+            value
         }
 
-        fn next_coeff<M: Modulus>(&mut self) -> i32 {
-            (self.next_u64() % M::Q as u64) as i32
+        fn next_coefficient<M: Modulus>(&mut self) -> i32 {
+            (self.next_u64() % M::MODULUS as u64) as i32
         }
     }
 
-    fn check_laws<M: Modulus>() {
-        let q = M::Q;
-        let half = (q - 1) / 2;
-        let edges = [0, 1, 2, q - 1, q - 2, half, half + 1];
+    fn check_field_laws<M: Modulus>() {
+        let modulus = M::MODULUS;
+        let half_modulus = (modulus - 1) / 2;
+        let edge_values = [
+            0,
+            1,
+            2,
+            modulus - 1,
+            modulus - 2,
+            half_modulus,
+            half_modulus + 1,
+        ];
 
-        for &a in &edges {
-            assert_eq!(canonical::<M>(a), a);
-            assert_eq!(add::<M>(a, 0), a);
-            assert_eq!(sub::<M>(a, a), 0);
-            assert_eq!(add::<M>(a, neg::<M>(a)), 0);
-            assert_eq!(mul::<M>(a, 1), a);
-            assert_eq!(mul::<M>(a, 0), 0);
-            assert_eq!(sub::<M>(add::<M>(a, 1), 1), a);
+        for &value in &edge_values {
+            assert_eq!(canonical::<M>(value), value);
+            assert_eq!(add::<M>(value, 0), value);
+            assert_eq!(sub::<M>(value, value), 0);
+            assert_eq!(add::<M>(value, neg::<M>(value)), 0);
+            assert_eq!(mul::<M>(value, 1), value);
+            assert_eq!(mul::<M>(value, 0), 0);
+            assert_eq!(sub::<M>(add::<M>(value, 1), 1), value);
 
-            if a != 0 {
-                assert_eq!(mul::<M>(a, inv::<M>(a)), 1);
-                assert_eq!(pow::<M>(a, (q - 1) as u64), 1);
+            if value != 0 {
+                assert_eq!(mul::<M>(value, inv::<M>(value)), 1);
+                assert_eq!(pow::<M>(value, (modulus - 1) as u64), 1);
             }
         }
 
-        assert_eq!(canonical::<M>(q), 0);
-        assert_eq!(canonical::<M>(-1), q - 1);
-        assert_eq!(canonical::<M>(q + 1), 1);
-        assert_eq!(canonical::<M>(-q), 0);
-        assert_eq!(canonical_i64::<M>(i64::from(q) * 3), 0);
+        assert_eq!(canonical::<M>(modulus), 0);
+        assert_eq!(canonical::<M>(-1), modulus - 1);
+        assert_eq!(canonical::<M>(modulus + 1), 1);
+        assert_eq!(canonical::<M>(-modulus), 0);
+        assert_eq!(canonical_i64::<M>(i64::from(modulus) * 3), 0);
 
-        let mut rng = XorShift::new(0x9e37_79b9_7f4a_7c15);
+        let mut random_source = XorShift::new(0x9e37_79b9_7f4a_7c15);
+
         for _ in 0..20_000 {
-            let a = rng.next_coeff::<M>();
-            let b = rng.next_coeff::<M>();
-            let c = rng.next_coeff::<M>();
+            let left = random_source.next_coefficient::<M>();
+            let right = random_source.next_coefficient::<M>();
+            let addend = random_source.next_coefficient::<M>();
 
-            assert_eq!(add::<M>(a, b), add::<M>(b, a));
-            assert_eq!(mul::<M>(a, b), mul::<M>(b, a));
-            assert_eq!(add::<M>(add::<M>(a, b), c), add::<M>(a, add::<M>(b, c)));
-            assert_eq!(mul::<M>(mul::<M>(a, b), c), mul::<M>(a, mul::<M>(b, c)));
-            assert_eq!(
-                mul::<M>(a, add::<M>(b, c)),
-                add::<M>(mul::<M>(a, b), mul::<M>(a, c))
-            );
-            assert_eq!(sub::<M>(add::<M>(a, b), b), a);
+            // Commutativity.
+            assert_eq!(add::<M>(left, right), add::<M>(right, left));
+            assert_eq!(mul::<M>(left, right), mul::<M>(right, left));
 
-            let oracle = ((i128::from(a) * i128::from(b)) % i128::from(q)) as i32;
-            assert_eq!(mul::<M>(a, b), oracle);
+            // Associativity.
+            let left_associated = add::<M>(add::<M>(left, right), addend);
+            let right_associated = add::<M>(left, add::<M>(right, addend));
+            assert_eq!(left_associated, right_associated);
 
-            let centered = mod_pm::<M>(a);
-            assert!((-half..=half).contains(&centered));
-            assert_eq!(canonical::<M>(centered), a);
+            let left_associated = mul::<M>(mul::<M>(left, right), addend);
+            let right_associated = mul::<M>(left, mul::<M>(right, addend));
+            assert_eq!(left_associated, right_associated);
 
-            assert!(is_canonical::<M>(a));
-            assert!(!is_canonical::<M>(q));
+            // Distributivity.
+            let distributed = mul::<M>(left, add::<M>(right, addend));
+            let expanded = add::<M>(mul::<M>(left, right), mul::<M>(left, addend));
+            assert_eq!(distributed, expanded);
+
+            // Subtraction is the inverse of addition.
+            assert_eq!(sub::<M>(add::<M>(left, right), right), left);
+
+            // An independent `i128` multiplication oracle.
+            let wide_product = i128::from(left) * i128::from(right);
+            let oracle_product = (wide_product % i128::from(modulus)) as i32;
+            assert_eq!(mul::<M>(left, right), oracle_product);
+
+            // The centered representative stays in range and is congruent.
+            let centered = mod_pm::<M>(left);
+            assert!((-half_modulus..=half_modulus).contains(&centered));
+            assert_eq!(canonical::<M>(centered), left);
+
+            assert!(is_canonical::<M>(left));
+            assert!(!is_canonical::<M>(modulus));
         }
     }
 
     #[test]
-    fn kem_laws() {
-        check_laws::<KemQ>();
+    fn ml_kem_field_laws() {
+        check_field_laws::<MlKemModulus>();
     }
 
     #[test]
-    fn dsa_laws() {
-        check_laws::<DsaQ>();
+    fn ml_dsa_field_laws() {
+        check_field_laws::<MlDsaModulus>();
     }
 
     #[test]
-    fn kem_root_of_unity() {
-        let q = KemQ::Q;
-        assert_eq!(pow::<KemQ>(17, 128), q - 1);
-        assert_eq!(pow::<KemQ>(17, 256), 1);
-        assert_eq!(inv::<KemQ>(2), (q + 1) / 2);
+    fn ml_kem_root_of_unity() {
+        let modulus = MlKemModulus::MODULUS;
+
+        assert_eq!(pow::<MlKemModulus>(17, 128), modulus - 1);
+        assert_eq!(pow::<MlKemModulus>(17, 256), 1);
+        assert_eq!(inv::<MlKemModulus>(2), (modulus + 1) / 2);
     }
 
     #[test]
-    fn dsa_root_of_unity() {
-        let q = DsaQ::Q;
-        assert_eq!(pow::<DsaQ>(1753, 256), q - 1);
-        assert_eq!(pow::<DsaQ>(1753, 512), 1);
-        assert_eq!(inv::<DsaQ>(2), (q + 1) / 2);
+    fn ml_dsa_root_of_unity() {
+        let modulus = MlDsaModulus::MODULUS;
+
+        assert_eq!(pow::<MlDsaModulus>(1753, 256), modulus - 1);
+        assert_eq!(pow::<MlDsaModulus>(1753, 512), 1);
+        assert_eq!(inv::<MlDsaModulus>(2), (modulus + 1) / 2);
     }
 }
