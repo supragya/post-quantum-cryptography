@@ -30,3 +30,24 @@ opt-in features; the test harness is a normal `std` crate.
 - [ ] Shared polynomial layer and NTT engine
 - [ ] ML-KEM
 - [ ] ML-DSA
+
+## Development
+
+Install the test runner once:
+
+```sh
+cargo install cargo-nextest --locked
+```
+
+Then run the same checks CI runs:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo nextest run --workspace --all-features
+cargo test --workspace --all-features --doc
+cargo check --workspace --no-default-features
+```
+
+CI is defined in [.github/workflows/ci.yml](.github/workflows/ci.yml), with
+the nextest `ci` profile in [.config/nextest.toml](.config/nextest.toml).
