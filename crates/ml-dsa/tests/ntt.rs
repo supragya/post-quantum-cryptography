@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use lattice_core::NttSpec;
 use lattice_core::PrimeMod;
 use lattice_core::field::{MlDsaModulus, mul, pow};
-use lattice_core::ntt::{bit_reverse, forward, inverse, pointwise_multiply};
+use lattice_core::ntt::{NEVER_USED, bit_reverse, forward, inverse, pointwise_multiply};
 use lattice_core::poly::{Poly, multiply_naive};
 use ml_dsa::MlDsaNtt;
 
@@ -42,9 +42,11 @@ fn random_polynomial(random_source: &mut XorShift) -> Poly {
 
 #[test]
 fn zeta_table_matches_root_powers() {
+    assert_eq!(MlDsaNtt::ZETAS[0], NEVER_USED);
+
     let mut seen = HashSet::with_capacity(MlDsaNtt::ZETAS.len());
 
-    for (index, &zeta) in MlDsaNtt::ZETAS.iter().enumerate() {
+    for (index, &zeta) in MlDsaNtt::ZETAS.iter().enumerate().skip(1) {
         let exponent = u64::from(bit_reverse(index as u32, MlDsaNtt::ZETA_BITS));
         let expected = pow::<MlDsaModulus>(MlDsaNtt::ROOT, exponent);
 
@@ -57,6 +59,19 @@ fn zeta_table_matches_root_powers() {
             "entry {index} duplicates an earlier zeta"
         );
     }
+}
+
+#[test]
+fn zeta_table_matches_fips_appendix_b() {
+    // First 16 entries of FIPS 204 Appendix B. The appendix also prints 0 at
+    // index 0, matching the NEVER_USED placeholder.
+    const FIPS_APPENDIX_B: [i32; 16] = [
+        0, 4808194, 3765607, 3761513, 5178923, 5496691, 5234739, 5178987, 7778734, 3542485,
+        2682288, 2129892, 3764867, 7375178, 557458, 7159240,
+    ];
+
+    assert_eq!(MlDsaNtt::ZETAS[0], NEVER_USED);
+    assert_eq!(&MlDsaNtt::ZETAS[..16], &FIPS_APPENDIX_B);
 }
 
 #[test]

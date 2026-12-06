@@ -119,6 +119,24 @@ impl Poly {
 /// production use. Inputs are canonicalized first, so negative or oversized
 /// coefficients are accepted.
 ///
+/// # Negacyclic convolution
+///
+/// An ordinary product of two degree-255 polynomials has degree up to 510.
+/// The ring relation `X^256 = -1` wraps the high half back with a minus sign:
+/// a term `c_k X^k` with `k >= 256` becomes `-c_k X^(k - 256)`. If
+/// `d[k] = sum_{i+j=k} a[i] b[j]` is the ordinary convolution, the result is
+///
+/// ```text
+/// c[i] = d[i] - d[i + 256]
+///      = sum_{j=0..i} a[j] b[i-j]
+///        - sum_{j=i+1..255} a[j] b[256 + i - j]    (mod q).
+/// ```
+///
+/// The minus sign on the wrapped half is what distinguishes this from cyclic
+/// convolution, where the high half would be added. The loop below applies
+/// that rule directly: products with `degree < DEGREE` are added, and products
+/// with `degree >= DEGREE` are subtracted at `degree - DEGREE`.
+///
 /// The accumulation uses `i128`. With the largest modulus the field layer
 /// supports, one product is about `q^2`, and summing 256 of them would not fit
 /// in `i64`; `i128` keeps the reference correct without special cases.

@@ -30,6 +30,14 @@ jobs:
           components: rustfmt
       - run: cargo fmt --all -- --check
 
+  vectors:
+    name: Test vectors
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify pinned SHA-256 values
+        run: bash scripts/check-vectors.sh
+
   clippy:
     name: Clippy
     runs-on: ubuntu-latest

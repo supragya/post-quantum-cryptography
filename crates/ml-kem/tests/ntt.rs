@@ -1,7 +1,7 @@
 use lattice_core::NttSpec;
 use lattice_core::PrimeMod;
 use lattice_core::field::{MlKemModulus, mul, pow};
-use lattice_core::ntt::{bit_reverse, forward, inverse, pointwise_multiply};
+use lattice_core::ntt::{NEVER_USED, bit_reverse, forward, inverse, pointwise_multiply};
 use lattice_core::poly::{DEGREE, Poly, multiply_naive};
 use ml_kem::MlKemNtt;
 use pqc_testutil::{CctvFile, decode_byte_encode_12};
@@ -44,9 +44,11 @@ fn random_polynomial(random_source: &mut XorShift) -> Poly {
 
 #[test]
 fn zeta_table_matches_root_powers() {
+    assert_eq!(MlKemNtt::ZETAS[0], NEVER_USED);
+
     let mut seen = vec![false; MlKemModulus::MODULUS as usize];
 
-    for (index, &zeta) in MlKemNtt::ZETAS.iter().enumerate() {
+    for (index, &zeta) in MlKemNtt::ZETAS.iter().enumerate().skip(1) {
         let exponent = u64::from(bit_reverse(index as u32, MlKemNtt::ZETA_BITS));
         let expected = pow::<MlKemModulus>(MlKemNtt::ROOT, exponent);
 
@@ -60,6 +62,19 @@ fn zeta_table_matches_root_powers() {
         );
         seen[zeta as usize] = true;
     }
+}
+
+#[test]
+fn zeta_table_matches_fips_appendix_a() {
+    // First 16 entries of FIPS 203 Appendix A. The appendix prints 1 at
+    // index 0; this implementation stores the NEVER_USED placeholder there
+    // because no butterfly reads it.
+    const FIPS_APPENDIX_A: [i32; 16] = [
+        1, 1729, 2580, 3289, 2642, 630, 1897, 848, 1062, 1919, 193, 797, 2786, 3260, 569, 1746,
+    ];
+
+    assert_eq!(MlKemNtt::ZETAS[0], NEVER_USED);
+    assert_eq!(&MlKemNtt::ZETAS[1..16], &FIPS_APPENDIX_A[1..16]);
 }
 
 #[test]
@@ -84,6 +99,23 @@ fn forward_then_inverse_is_the_identity() {
     }
 }
 
+/// Negacyclic multiplication is multiplication in `Z_q[X] / (X^256 + 1)`.
+///
+/// An ordinary product of two degree-255 polynomials has degree up to 510.
+/// In this ring `X^256 = -1`, so every term `c_k X^k` with `k >= 256` wraps
+/// around as `c_k X^k = -c_k X^(k - 256)`. Writing the ordinary convolution
+/// as `d[k] = sum_{i+j=k} a[i] b[j]`, the negacyclic result is
+///
+/// ```text
+/// c[i] = d[i] - d[i + 256]
+///      = sum_{j=0..i} a[j] b[i-j]
+///        - sum_{j=i+1..255} a[j] b[256 + i - j]    (mod q).
+/// ```
+///
+/// The minus sign on the wrapped half is the whole difference from cyclic
+/// convolution. [`multiply_naive`] implements this definition directly, so
+/// comparing it with `inverse(basemul(forward(a), forward(b)))` checks the
+/// transform and the quadratic-factor multiplication together.
 #[test]
 fn basemul_matches_naive_negacyclic_multiplication() {
     let mut random_source = XorShift::new(0x0f0e_0d0c_0b0a_0908);

@@ -290,6 +290,15 @@ fn assert_ntt_spec_is_consistent<S: NttSpec>() {
     let () = S::NTT_SPEC_IS_CONSISTENT;
 }
 
+/// Placeholder for zeta index 0, which no butterfly reads.
+///
+/// The table is indexed by the bit-reversed zeta counter, and both directions
+/// start at index 1: the forward transform consumes `ZETAS[1]` first, and the
+/// inverse consumes the last entry first. Index 0 therefore exists only to
+/// keep the table indexing simple. It is set to zero, which is not a root of
+/// unity, so an accidental read is easier to spot than a plausible zeta.
+pub const NEVER_USED: i32 = 0;
+
 /// Reverse the low `bit_count` bits of `value`.
 ///
 /// This is the index permutation that turns the natural powers of the root

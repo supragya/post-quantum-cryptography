@@ -1,4 +1,10 @@
-//! Parser for the C2SP CCTV intermediate-value text format.
+//! Parser for the [C2SP CCTV] intermediate-value text format.
+//!
+//! [C2SP CCTV] is the Community Cryptography Test Vectors project, an
+//! experiment in collecting and reusing cryptography test vectors run by the
+//! [Community Cryptography Specification Project]. The ML-KEM files record
+//! every intermediate value of a key generation and encapsulation, including
+//! the ring and NTT values that this crate's tests compare against.
 //!
 //! CCTV's intermediate files are line-oriented:
 //!
@@ -14,9 +20,21 @@
 //! data byte-encoded, separated by another ` = `. The parser keeps the decimal
 //! array when it is present and ignores the trailing hex in that case.
 //!
+//! # Provenance
+//!
+//! The committed fixture `vectors/ml-kem/ML-KEM-512.txt` was fetched from
+//! <https://github.com/C2SP/CCTV/blob/b88c4b206254ac543df240097e0f1fcc6a664821/ML-KEM/intermediate/ML-KEM-512.txt>
+//! at commit `b88c4b206254ac543df240097e0f1fcc6a664821`. Its SHA-256 is
+//! recorded in `vectors/SHA256SUMS` and `vectors/README.md`.
+//! `scripts/check-vectors.sh` verifies the checked-in bytes against that
+//! manifest, and CI runs the script before the test suite.
+//!
 //! This is a test-only reader. It panics with the line number when a fixture
 //! does not parse, because a malformed pinned vector is a bug in the test
 //! setup, not a condition the test should recover from.
+//!
+//! [C2SP CCTV]: https://github.com/C2SP/CCTV/tree/b88c4b206254ac543df240097e0f1fcc6a664821
+//! [Community Cryptography Specification Project]: https://c2sp.org
 
 use std::collections::BTreeMap;
 
@@ -46,49 +64,15 @@ impl CctvFile {
     pub fn parse(contents: &str) -> Self {
         let mut entries = BTreeMap::new();
 
-        for (line_index, line) in contents.lines().enumerate() {
+        for (line_index, raw_line) in contents.lines().enumerate() {
             let line_number = line_index + 1;
-            let line = line.trim();
+            let line = raw_line.trim();
 
             if line.is_empty() {
                 continue;
             }
 
-            let Some((label, value_text)) = line.split_once(" = ") else {
-                panic!("line {line_number}: expected `label = value`, got `{line}`");
-            };
-
-            let label = label.trim().to_string();
-            let value = if let Some(array_text) = value_text.strip_prefix('{') {
-                let Some(array_end) = array_text.find('}') else {
-                    panic!("line {line_number}: decimal array is not closed");
-                };
-
-                let decimal_text = &array_text[..array_end];
-                let values = decimal_text
-                    .split(',')
-                    .map(|entry| {
-                        entry.trim().parse::<i32>().unwrap_or_else(|error| {
-                            panic!(
-                                "line {line_number}: `{}` is not an i32: {error}",
-                                entry.trim()
-                            )
-                        })
-                    })
-                    .collect();
-
-                CctvValue::Decimal(values)
-            } else {
-                // A line can be `label = intermediate = hex`; the value is the
-                // last segment.
-                let hex_text = value_text.rsplit(" = ").next().unwrap_or(value_text).trim();
-                let bytes = hex::decode(hex_text).unwrap_or_else(|error| {
-                    panic!("line {line_number}: `{hex_text}` is not valid hex: {error}")
-                });
-
-                CctvValue::Hex(bytes)
-            };
-
+            let (label, value) = parse_entry(line, line_number);
             entries.insert(label, value);
         }
 
@@ -126,6 +110,64 @@ impl CctvFile {
             None => panic!("CCTV entry `{label}` is missing"),
         }
     }
+}
+
+/// Parse one non-empty `label = value` line.
+fn parse_entry(line: &str, line_number: usize) -> (String, CctvValue) {
+    let (label, value_text) = split_label_and_value(line, line_number);
+
+    let value = if value_text.starts_with('{') {
+        CctvValue::Decimal(parse_decimal_array(value_text, line_number))
+    } else {
+        CctvValue::Hex(parse_hex_value(value_text, line_number))
+    };
+
+    (label.to_string(), value)
+}
+
+/// Split `label = value` at the first separator.
+fn split_label_and_value(line: &str, line_number: usize) -> (&str, &str) {
+    let Some((label, value_text)) = line.split_once(" = ") else {
+        panic!("line {line_number}: expected `label = value`, got `{line}`");
+    };
+
+    (label.trim(), value_text)
+}
+
+/// Parse the `{...}` decimal array at the start of `value_text`.
+fn parse_decimal_array(value_text: &str, line_number: usize) -> Vec<i32> {
+    let array_text = value_text
+        .strip_prefix('{')
+        .expect("caller checked the opening brace");
+
+    let Some(array_end) = array_text.find('}') else {
+        panic!("line {line_number}: decimal array is not closed");
+    };
+
+    array_text[..array_end]
+        .split(',')
+        .map(|entry| parse_decimal_entry(entry, line_number))
+        .collect()
+}
+
+/// Parse one comma-separated entry of a decimal array.
+fn parse_decimal_entry(entry: &str, line_number: usize) -> i32 {
+    let entry = entry.trim();
+
+    entry
+        .parse::<i32>()
+        .unwrap_or_else(|error| panic!("line {line_number}: `{entry}` is not an i32: {error}"))
+}
+
+/// Parse the hex value at the end of `value_text`.
+fn parse_hex_value(value_text: &str, line_number: usize) -> Vec<u8> {
+    // A line can be `label = intermediate = hex`; the value is the last
+    // segment.
+    let hex_text = value_text.rsplit(" = ").next().unwrap_or(value_text).trim();
+
+    hex::decode(hex_text).unwrap_or_else(|error| {
+        panic!("line {line_number}: `{hex_text}` is not valid hex: {error}")
+    })
 }
 
 /// Decode a `ByteEncode_12` byte string into 12-bit coefficients.

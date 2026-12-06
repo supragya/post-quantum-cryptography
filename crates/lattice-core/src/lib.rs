@@ -12,5 +12,5 @@ pub mod ntt;
 pub mod poly;
 
 pub use field::{MlDsaModulus, MlKemModulus, PrimeMod};
-pub use ntt::NttSpec;
+pub use ntt::{NEVER_USED, NttSpec};
 pub use poly::Poly;

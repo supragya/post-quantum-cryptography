@@ -44,6 +44,7 @@ Then run the same checks CI runs:
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
+bash scripts/check-vectors.sh
 cargo nextest run --workspace --all-features
 cargo test --workspace --all-features --doc
 cargo check --workspace --no-default-features
